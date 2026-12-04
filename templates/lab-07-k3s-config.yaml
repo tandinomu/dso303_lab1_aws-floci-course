@@ -1,0 +1,3 @@
+# k3s reads this at start. The stored node IP (172.17.0.4) no longer matches the
+# container's new bridge IP, and the network policy controller exits on that mismatch.
+disable-network-policy: true
