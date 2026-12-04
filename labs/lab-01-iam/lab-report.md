@@ -1,218 +1,319 @@
-# Lab 02 — Virtual Private Cloud and Networking
+# Lab 01 - Identity and Access Management
 
 ## 1. Aim / Objective
 
-To create and configure a Virtual Private Cloud (VPC) using the AWS CLI — including subnets, routing, gateways, security groups, and a network ACL — and verify the network works as designed.
+To create and manage IAM users, groups, roles, and policies using the AWS CLI against a local AWS emulator (Floci), and to verify that the correct identities, permissions, and access relationships were created.
 
 ## 2. Introduction
 
-Amazon VPC lets an account create an isolated, private network in AWS to launch resources into. It controls IP address ranges, subnets, routing, and access before any compute or storage is created. Key features include custom CIDR blocks, public and private subnets, internet and NAT gateways, security groups and network ACLs, and endpoints for reaching other AWS services privately. VPC is foundational to cloud computing because almost every other AWS service depends on it to decide what a resource can reach and what can reach it. It is typically used to separate a public web tier from a private database tier, and to give private resources controlled outbound access without exposing them to the internet.
+AWS IAM controls who can access AWS resources and what they can do.
+
+It uses users, groups, roles, and JSON policies to manage permissions. IAM also provides temporary credentials and allows access to be limited to specific actions and resources.
+
+IAM is commonly used to give employees the right access, allow servers to use roles instead of permanent keys, and separate access for admins, developers, and auditors.
 
 ## 3. Use Case
 
-- Hosting a public-facing web application.
-- Keeping a database in a subnet that is never reachable from the internet.
-- Giving private resources outbound-only internet access for updates.
-- Connecting private resources to S3 without using the public internet.
+- Managing employee access and permissions using AWS IAM.
+- Giving EC2 temporary access through a role instead of a permanent key.
+- Allowing Lambda to access only the data and logs it needs.
+- Giving auditors read-only access without allowing them to make changes.
 
 ## 4. System Architecture / Design
 
+The lab environment consisted of Floci, a local AWS emulator, run inside
+Docker and managed through Docker Compose. The AWS CLI on the host machine was configured with a profile pointing at Floci's endpoint
+(`http://localhost:4566`), so every command behaved exactly as it would
+against real AWS, without needing an actual AWS account.
 
-Public subnets route to the internet gateway. Private subnets route outbound traffic through a NAT gateway, so they can reach the internet without being reachable from it. A gateway endpoint lets private subnets reach S3 directly, without the internet or the NAT gateway.
 
 ## 5. Implementation Procedure
 
-1. Resumed Floci and confirmed storage was still durable.
-2. Loaded Lab 01's environment and confirmed identity.
-3. Assumed `usms-developer-role` and created `usms-vpc` (10.0.0.0/16), then restored the normal identity.
-4. Enabled DNS support and DNS hostnames.
-5. Created and attached an internet gateway.
-6. Created a public subnet and turned on auto-assign public IPv4.
-7. Created a private subnet, leaving auto-assign public IP off.
-8. Created a public route table with a route to the internet gateway, and associated the public subnet.
-9. Created a private route table with no internet route, and associated the private subnet.
-10. Proved the two subnets were different by reading back their actual routes.
-11. Created `usms-app-sg` (HTTP, HTTPS, internal SSH) and `usms-db-sg` (PostgreSQL sourced from `usms-app-sg`, not a CIDR).
-12. Created and configured `usms-private-nacl`, then associated it with the private subnet.
-13. Created a NAT gateway with an Elastic IP, and routed the private subnet through it.
-14. Created an S3 gateway endpoint for the private route table.
-15. Audited that every resource was tagged `Project=USMS`.
-16. Proved the network survived a full restart.
-17. Recorded every resource ID into `configs/lab-02.env`.
-18. Committed the work and built a verification script.
-19. Completed five exercises: a third public subnet, a bastion security group, a subnet-classification script, a design exercise with a new security group, and a second Availability Zone for the private tier.
+1. Verified Docker and Docker Compose were installed and working.
+
+2. Created the required project structure and initialized Git securely.
+
+3. Configured .gitignore to prevent secrets from being committed.
+
+4. Set up Floci with persistent hybrid storage using Docker Compose.
+
+5. Started Floci and confirmed it was running correctly.
+
+6. Installed AWS CLI v2 and configured a local floci profile.
+
+7. Verified that AWS CLI requests were reaching Floci instead of real AWS.
+
+8. Tested data persistence by restarting Floci and checking stored users.
+
+9. Created IAM groups, users, roles, and required policies.
+
+10. Configured managed and inline policies with appropriate permissions.
+
+11. Created and managed policy versions while maintaining previous versions.
+
+12. Created IAM roles for EC2, Lambda, and developers, including an EC2 instance profile.
+
+13. Tested role assumption using temporary STS credentials.
+
+14. Created an access key securely and ensured it was excluded from Git.
+
+15. Used the policy simulator to verify access permissions.
+
+16. Recorded resource ARNs and backed up the environment state.
+
+17. Ran an automated verification script to confirm all required resources.
+
+18. Completed five additional exercises covering IAM users, groups, policies, roles, and least-privilege access.
 
 ## 6. Results and Evidence
 
 ### 6.1 CLI / SDK Output
 
-![Environment resumed](../../screenshots/lab-02/vpc/0.png)
-*Floci resumed, storage confirmed durable.*
+**Environment setup**
 
-![Identity confirmed](../../screenshots/lab-02/vpc/1.png)
-*Lab 01 variables sourced, account confirmed.*
+![System identified](../../screenshots/part1/1.png)
+*OS, shell, and home directory confirmed before starting.*
 
-![Policy checked before use](../../screenshots/lab-02/vpc/2.png)
-*Developer policy's active version read.*
+![Docker and Compose verified](../../screenshots/part1/2.png)
+*Docker daemon reachable and Compose v2 present.*
 
-![Role assumed](../../screenshots/lab-02/vpc/3.1.png)
-*Temporary credentials obtained.*
+![Floci CLI installed](../../screenshots/part1/3.png)
+*Floci CLI installed and available on the PATH.*
 
-![Identity as assumed role](../../screenshots/lab-02/vpc/3.2.png)
-*Caller identity shows the assumed role.*
+![floci doctor diagnostics](../../screenshots/part1/4.png)
+*Environment diagnostics run before starting any container.*
 
-![VPC created](../../screenshots/lab-02/vpc/3.3.png)
-*usms-vpc created with CIDR 10.0.0.0/16.*
+![Directory structure created](../../screenshots/part1/5.png)
+*Folder tree created before Floci was started.*
 
-![Identity restored](../../screenshots/lab-02/vpc/4.png)
-*Back to the normal account identity.*
+![Structure confirmed](../../screenshots/part1/5.1.png)
+*Full folder listing matching the required layout.*
 
-![DNS enabled](../../screenshots/lab-02/vpc/5.png)
-*DNS support and hostnames both True.*
+![.gitignore written](../../screenshots/part1/6.1.png)
+*Ignore rules written and Git repository initialised.*
 
-![Internet gateway attached](../../screenshots/lab-02/vpc/6.png)
-*usms-igw attached to the VPC.*
+![First commit staged](../../screenshots/part1/6.2.png)
+*`.gitignore` and `.gitkeep` staged as the first commit.*
 
-![Public subnet created](../../screenshots/lab-02/vpc/7.png)
-*usms-public-subnet-a created.*
+![Test secret blocked](../../screenshots/part1/6.3.png)
+*A fake secret file correctly ignored by Git before continuing.*
 
-![Public IP auto-assign on](../../screenshots/lab-02/vpc/8.png)
-*Confirmed True for the public subnet.*
+![course.env written](../../screenshots/part1/8.1.png)
+*Shared, non-secret configuration values defined.*
 
-![Private subnet created](../../screenshots/lab-02/vpc/9.png)
-*usms-private-subnet-a created, no public IP.*
+![docker-compose.yml validated](../../screenshots/part1/8.2.png)
+*Compose file parses correctly; required-variable guard fires as expected.*
 
-![Public route table created](../../screenshots/lab-02/vpc/10.png)
-*Default route to the internet gateway.*
+![floci-up.sh written](../../screenshots/part1/9.1.png)
+*Start script created with preconditions and self-verification.*
 
-![Public subnet associated](../../screenshots/lab-02/vpc/11.png)
-*Associated with the public route table.*
+![floci-down.sh written](../../screenshots/part1/9.2.png)
+*Stop script created; state is preserved on pause.*
 
-![Second public subnet](../../screenshots/lab-02/vpc/11(myturn).png)
-*usms-public-subnet-b created and associated.*
+![Floci starting](../../screenshots/part1/9.3.png)
+*Container pulled and started through Compose.*
 
-![Private route table created](../../screenshots/lab-02/vpc/12.png)
-*Associated with the private subnet, no internet route.*
+![Floci healthy](../../screenshots/part1/9.4.png)
+*Health endpoint responding; bind mount verified as real, not a phantom volume.*
 
-![Public vs private proven](../../screenshots/lab-02/vpc/13.png)
-*Public subnet routes to the igw; private shows no route.*
+![AWS CLI v2 installed](../../screenshots/part1/10.png)
+*`aws --version` confirms CLI v2 is installed.*
 
-![App security group created](../../screenshots/lab-02/vpc/14.png)
-*usms-app-sg with HTTP and internal SSH.*
+![Profile configured](../../screenshots/part1/12.png)
+*`floci` profile created with dummy credentials and `endpoint_url` set.*
 
-![HTTPS rule added](../../screenshots/lab-02/vpc/14(myturn).png)
-*Port 443 added with a description.*
+![whoami.sh output](../../screenshots/part1/13.png)
+*`sts get-caller-identity` returns account `000000000000`, confirming Floci, not real AWS.*
 
-![DB security group created](../../screenshots/lab-02/vpc/15.1.png)
-*usms-db-sg created.*
+![Debug output shows localhost](../../screenshots/part1/14.2.png)
+*Request URL confirmed as `localhost:4566`, not `amazonaws.com`.*
 
-![Group-referenced rule written](../../screenshots/lab-02/vpc/15.2.png)
-*Rule sourced from usms-app-sg, not a CIDR.*
+![CLI fails when Floci is stopped](../../screenshots/part1/14.3.png)
+*Stopping Floci breaks the CLI, proving no fallback to real AWS.*
 
-![Rule applied and verified](../../screenshots/lab-02/vpc/15.3.png)
-*Confirmed group-referenced, not address-based.*
+![Persistence test setup](../../screenshots/part1/14.4.png)
+*A test user created before restarting the container.*
 
-![All security groups read back](../../screenshots/lab-02/vpc/16.png)
-*Three groups in the VPC.*
+![Persistence confirmed](../../screenshots/part1/14.5.png)
+*The same user still exists after a full container restart.*
 
-![Default NACL inspected](../../screenshots/lab-02/vpc/17.1.png)
-*Default allow and implicit deny rules seen.*
+![Storage check section 1](../../screenshots/part1/15.1.png)
+*Container ownership and Compose project verified.*
 
-![Private NACL created](../../screenshots/lab-02/vpc/17.2.png)
-*usms-private-nacl created.*
+![Storage check section 2](../../screenshots/part1/15.2.png)
+*Storage mode confirmed as durable, not memory.*
 
-![NACL rules written](../../screenshots/lab-02/vpc/17.3.png)
-*Inbound/outbound rules, including the ephemeral-port rule.*
+![Storage check section 3](../../screenshots/part1/15.3.png)
+*Bind mount and host directory verified as real and non-empty.*
 
-![NACL associated](../../screenshots/lab-02/vpc/18.png)
-*Replacing the default NACL on the private subnet.*
+![Part A committed](../../screenshots/part1/15.4.png)
+*Full diagnostic passing; environment setup committed to Git.*
 
-![Elastic IP allocated](../../screenshots/lab-02/vpc/19.1.png)
-*Reserved for the NAT gateway.*
+**IAM foundation**
 
-![NAT gateway created](../../screenshots/lab-02/vpc/19.2.png)
-*usms-nat created in the public subnet.*
+![Empty account confirmed](../../screenshots/part2/17.png)
+*`list-users` returns an empty list before any identity is created.*
 
-![NAT gateway available](../../screenshots/lab-02/vpc/19.3.png)
-*Reached the available state.*
+![Groups created](../../screenshots/part2/18.png)
+*`usms-admins`, `usms-developers`, `usms-auditors` created.*
 
-![Private route pointed at NAT](../../screenshots/lab-02/vpc/20.png)
-*Default route now targets the NAT gateway.*
+![Users created and tagged](../../screenshots/part2/19.png)
+*`usms-admin-01`, `usms-dev-01`, `usms-audit-01` created with ARNs captured.*
 
-![S3 endpoint created](../../screenshots/lab-02/vpc/21.png)
-*usms-s3-endpoint attached to the private route table.*
+![Practice user created](../../screenshots/part2/19(myturn).png)
+*`usms-intern-01` created following the same pattern.*
 
-![Tag audit](../../screenshots/lab-02/vpc/22.png)
-*Every resource confirmed tagged Project=USMS.*
+![Users added to groups](../../screenshots/part2/20.png)
+*Membership verified from both the group and user side.*
 
-![Subnet inventory](../../screenshots/lab-02/vpc/22(myturn).png)
-*Private subnets listed before public ones.*
+![Practice user added to group](../../screenshots/part2/20(myturn).png)
+*`usms-intern-01` added to `usms-auditors`; group now has two members.*
 
-![Pre-restart state recorded](../../screenshots/lab-02/vpc/23.1.png)
-*VPC, subnet, and security group counts saved.*
+![ReadOnlyAccess attached](../../screenshots/part2/21.png)
+*Read-only policy attached to the auditors group.*
 
-![Floci restarted](../../screenshots/lab-02/vpc/23.2.png)
-*Environment stopped and started again.*
+![Developer base policy created and attached](../../screenshots/part2/22.png)
+*Customer managed policy written, validated, and attached to two groups.*
 
-![Persistence proven](../../screenshots/lab-02/vpc/23.3.png)
-*Same VPC found by tag, counts unchanged.*
+![S3 data policy created](../../screenshots/part2/23.png)
+*Policy written with separate bucket and object ARNs.*
 
-![lab-02.env generated](../../screenshots/lab-02/vpc/24.png)
-*All resource IDs saved for later labs.*
+![CLI skeleton generated](../../screenshots/part2/24.png)
+*Parameter template generated without contacting Floci.*
 
-![Work committed](../../screenshots/lab-02/vpc/25.1.png)
-*Lab 02 committed to Git.*
+![Additional skeletons generated](../../screenshots/part2/24(myturn).png)
+*Skeletons generated for `create-policy` and `create-vpc`.*
 
-![Final verification](../../screenshots/lab-02/verification/verification9.2.png)
-*verify-lab-02.sh — PASS=33, FAIL=0.*
+![Inline policy stored](../../screenshots/part2/25.png)
+*Self-service credentials policy added using `${aws:username}`.*
+
+![Identity inspection](../../screenshots/part2/26.png)
+*Groups, attached policies, inline policies, and access keys reviewed.*
+
+![New policy version set as default](../../screenshots/part2/27.png)
+*Policy updated to v2 without editing the original in place.*
+
+![EC2 role and instance profile](../../screenshots/part2/28.png)
+*Trust policy naming `ec2.amazonaws.com`; role wrapped in an instance profile.*
+
+![Lambda execution role created](../../screenshots/part2/29.png)
+*Trust policy naming `lambda.amazonaws.com`; log-write permissions attached.*
+
+![Developer role created](../../screenshots/part2/30.1.png)
+*Account-principal trust policy naming `usms-dev-01`.*
+
+![Assume permission granted](../../screenshots/part2/30.2.png)
+*Second half of the trust handshake completed for the developers group.*
+
+![Role assumed via STS](../../screenshots/part2/30.3.png)
+*Temporary credentials obtained by assuming the developer role.*
+
+![Identity restored](../../screenshots/part2/30.4.png)
+*Returned to the normal identity after using the temporary credentials.*
+
+![Access key created safely](../../screenshots/part2/31.png)
+*Key redirected to a file, permissions restricted, confirmed Git-ignored.*
+
+![Policy simulation](../../screenshots/part2/32.png)
+*Simulated decisions checked against the developer's policy.*
+
+![Auditor prediction checked](../../screenshots/part2/32(myturn).png)
+*Prediction verified for the auditor's read vs. write permissions.*
+
+![lab-01.env generated](../../screenshots/part2/33.1.png)
+*All ARNs from this lab captured into a reusable configuration file.*
+
+![Snapshot taken](../../screenshots/part2/33.2.png)
+*State archived using the tar fallback, since native snapshotting was unsupported.*
+
+![Lab README written](../../screenshots/part2/33.3.png)
+*Lab summary completed describing what was built.*
+
+![Part B committed](../../screenshots/part2/33.4.png)
+*Final commit for the IAM foundation.*
+
+**Verification**
+
+![verify-lab-01.sh — PASS=34, FAIL=0](../../screenshots/verification/verification.png)
+*Every required resource and Git-hygiene rule checked automatically, with no failures.*
 
 **Exercises**
 
-![Exercise 1](../../screenshots/lab-02/vpc/exercise1.png)
-*Third public subnet created and associated.*
+![Exercise 1 — QA identity](../../screenshots/exercises/e1.png)
+*Group and user created; policy attached to the group only.*
 
-![Exercise 2](../../screenshots/lab-02/vpc/exercise2.png)
-*Bastion security group created; app SG's SSH switched to a group reference.*
+![Exercise 2 — Reporting read-only policy](../../screenshots/exercises/e2.png)
+*Prefix-restricted read access with explicit deny on write and delete.*
 
-![Exercise 3](../../screenshots/lab-02/vpc/exercise3.png)
-*Script classifies each subnet from its route table alone.*
+![Exercise 3 — Analytics partner role](../../screenshots/exercises/e3.png)
+*Cross-identity role created with both halves of the trust handshake in place.*
 
-![Exercise 4](../../screenshots/lab-02/vpc/exercise4.png)
-*New security group created for a designed service; practice subnet removed.*
+![Exercise 4 — Backup operator policy](../../screenshots/exercises/e4.png)
+*Least-privilege role designed from a job description, with region restriction.*
 
-![Exercise 5](../../screenshots/lab-02/vpc/exercise5.png)
-*Second private subnet created under the assumed role.*
+![Exercise 5 — Policy version 3](../../screenshots/exercises/e5.png)
+*Missing VPC actions identified and added as a new default policy version.*
+
+![Exercise 5 — verification updated](../../screenshots/exercises/e5.1.png)
+*`verify-lab-01.sh` updated to check the new default version.*
+
+# Review Questions
+
+**Q1. A colleague creates a role with a perfect permissions policy attached, but nobody can use it. What is almost certainly missing, and why does IAM separate these two documents in the first place?**
+
+The missing part is the trust policy. It decides who can assume the role, while the permissions policy decides what the role can do.
+
+**Q2. `usms-dev-01` gets AccessDenied calling `iam:CreateUser`, and also calling `dynamodb:PutItem`. Both fail identically from the user's point of view. Explain how the two failures differ internally, how you would tell them apart, and why the fix is different in each case.**
+
+iam:CreateUser has an explicit deny, while dynamodb:PutItem has an implicit deny. An implicit deny needs an Allow, while an explicit deny must be removed or changed.
+
+**Q3. Explain why attaching `usms-ec2-app-role` to the server is more secure than putting `usms-dev-01`'s access key in the application's configuration file. Give two distinct reasons.**
+
+A role uses temporary credentials, so there is no permanent key stored on the server. It also gives the server only the permissions it needs.
+
+**Q4. A student writes a policy allowing `s3:GetObject` and `s3:ListBucket` on the single resource `arn:aws:s3:::usms-student-data`. Downloads fail. Explain precisely why, and state what the corrected Resource values must be.**
+
+The problem is that the bucket ARN only points to the S3 bucket, not the files inside it. s3:ListBucket should use arn:aws:s3:::usms-student-data, while s3:GetObject should use arn:aws:s3:::usms-student-data/*.
+
+**Q5. Every command in this lab succeeded. Explain why that is not evidence that your policies are correct, and describe two concrete techniques you would use to gain confidence in a policy before deploying it to a real AWS account.**
+
+Successful commands do not prove the policies are correct because Floci does not fully enforce IAM policies. I would review the policies and use aws iam simulate-principal-policy on real AWS.
+
+**Q6. A classmate ran `floci start --persist ~/floci-data --detach`, saw the directory get created, and concluded persistence was working. Their IAM users vanished the next morning anyway. Explain the three independent reasons this could happen, and describe the single test that would have caught it in under a minute.**
+
+Persistence may fail because of the storage mode, the ~ path, or settings resetting after restart. The easiest test is to create a resource, restart Floci, and check if it still exists.
+
+
+**Q7. Argue why `docker-compose.yml` being a committed file is a security and reproducibility property, not merely a convenience. What can an instructor or a colleague verify from your repository that they could not verify from a command you typed?**
+
+A committed docker-compose.yml shows exactly how the environment is configured. Others can check the storage, volume mounts, and security settings.
 
 ### 6.2 AWS Management Console Verification
 
-Floci is CLI/API-only and has no web console, so no console screenshots exist. Every resource was verified instead through the AWS CLI's own read commands, shown above, which serve the same purpose.
+![aws](../../screenshots/awsconsole.png)
 
-## 7. Analysis and Discussion
+## 7. Reflection
 
-The objective was achieved: a complete VPC was built with public and private subnets across two Availability Zones, correct routing, two firewall layers, a NAT gateway, and an S3 endpoint. Results matched expectations, confirmed by a verification script reporting `PASS=33, FAIL=0`.
+1. **What I learned about this service.** I learned that IAM uses separate trust and permission policies. I also learned about explicit and implicit denies.
 
-A few errors came up. Two security-group rule removals reported success but the rule still appeared in one read command; a second, more reliable command confirmed the rule really had been removed. A similar delay appeared when moving a subnet to a new network ACL. A more serious mistake happened during cleanup, where a leftover variable from earlier in the session caused the wrong subnet to be disconnected from its route table; this was found by checking every subnet's ID directly, then fixed by reconnecting the right one and removing the leftover association.
+2. **Challenges encountered.** The main challenges were incorrect file paths and Floci limitations. These were solved by checking the configuration and using alternative methods.
 
-## 8. Reflection
+3. **Real-world application.** IAM can be used to control access for different team members. Roles can also be used instead of permanent access keys for servers.
 
-1. **What I learned.** A subnet is public or private purely because of its route table, not its name or settings. Security groups and NACLs work differently, and referencing a security group as a source is safer than hard-coding an address range.
-
-2. **Challenges.** Telling apart a command that failed from one that succeeded but was reported inconsistently, and learning to check the same fact more than one way before trusting it.
-
-3. **Real-world application.** This same layout — public tier, private tier, NAT for outbound access, and a service endpoint — is the standard shape of a real AWS network for any app with a public front end and a private backend.
-
-4. **What I'd explore further.** How security groups and NACLs actually behave against real traffic, since that could not be observed here.
+4. **What I would like to explore further.** I would like to learn how IAM policies are enforced on real AWS. This would help me understand permissions and access denials better.
 
 ## 9. Conclusion
 
-This lab built a two-tier VPC for the USMS project, with public and private subnets across two Availability Zones, correct routing, layered firewalls, a NAT gateway, and an S3 endpoint, meeting all objectives. The key concepts learned were that a subnet's public/private status comes only from its route table, the difference between stateful security groups and stateless NACLs, and the importance of reading a claim back from the API rather than trusting a command's success alone. Skills developed included capturing and reusing resource IDs, shaping API output, and diagnosing inconsistent results by cross-checking commands. VPC is foundational, since nearly every other AWS service depends on it.
+This lab successfully created a persistent AWS environment and IAM structure for the USMS project. I learned about IAM policies, least privilege, and access control.
+
+I also gained experience with IAM policy writing, AWS CLI commands, and troubleshooting. These skills are useful for managing secure AWS environments.
 
 ## 10. Appendix
 
-- Security group rule JSON: `policies/usms-db-sg-ingress.json`
-- Configuration: `configs/course.env`, `configs/lab-01.env`, `configs/lab-02.env`
-- Verification script: `scripts/utilities/verify-lab-02.sh`
-- Classification script (Exercise 3): `scripts/utilities/lab-02-network-report.sh`
-- Cleanup script (not run): `scripts/cleanup/lab-02-cleanup.sh`
-- Screenshots: `screenshots/lab-02/vpc/`, `screenshots/exercises/`
-- Notes and review questions: `notes/lab-02-notes.md`
+- IAM policy JSON files: `policies/`
+- Environment configuration: `configs/course.env`, `configs/lab-01.env`
+- Verification script: `scripts/utilities/verify-lab-01.sh`
+- Storage diagnostic script: `scripts/utilities/floci-storage-check.sh`
+- Full screenshot set: `screenshots/part1/`, `screenshots/part2/`,
+  `screenshots/exercises/`, `screenshots/verification/`
+- Detailed conceptual notes and review question answers: `notes/lab-01-notes.md`
